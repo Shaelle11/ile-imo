@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react"
+import { useRef, useState, useEffect, useMemo } from "react"
 import { motion, useScroll, useTransform, useMotionTemplate, useMotionValueEvent } from "framer-motion"
 import SpineStrip from "./SpineStrip"
 
@@ -47,6 +47,35 @@ function useIsNarrow() {
   }, [])
 
   return narrow
+}
+
+// Deterministic per-line "randomness" so each connector has its own wave signature
+// that stays stable across renders instead of reshuffling every frame.
+function hashSeed(str) {
+  let h = 0
+  for (let i = 0; i < str.length; i++) h = (Math.imul(31, h) + str.charCodeAt(i)) | 0
+  return h
+}
+
+function seededRandom(seed) {
+  const x = Math.sin(seed) * 10000
+  return x - Math.floor(x)
+}
+
+function useWaveShape(seedKey) {
+  return useMemo(() => {
+    const base = hashSeed(seedKey)
+    const r = (i) => seededRandom(base + i * 17.31)
+    const ampA = 0.16 + r(0) * 0.26
+    const ampB = 0.16 + r(1) * 0.26
+    const signA = r(2) > 0.5 ? 1 : -1
+    // Mostly flip sign between the two control points so the curve reads as an
+    // S-wave rather than a single predictable bow; occasionally keep it a soft arc.
+    const signB = r(3) > 0.3 ? -signA : signA
+    const t1 = 0.26 + r(4) * 0.14
+    const t2 = 0.6 + r(5) * 0.16
+    return { ampA, ampB, signA, signB, t1, t2 }
+  }, [seedKey])
 }
 
 // Single source of truth for where each card/line starts, so the two can never disagree.
@@ -99,31 +128,44 @@ function SourceCard({
 }
 
 function ConnectorLine({
-  angle, dist, index, count, scrollYProgress, centerX, centerY, spacing, narrow,
+  name, angle, dist, index, count, scrollYProgress, centerX, centerY, spacing, narrow,
 }) {
   const { rx, ry } = restPosition({ angle, dist, index, count, spacing, narrow })
+  const { ampA, ampB, signA, signB, t1, t2 } = useWaveShape(name ?? String(index))
 
   const x = useTransform(scrollYProgress, [0, CONVERGE_END], [rx, 0])
   const y = useTransform(scrollYProgress, [0, CONVERGE_END], [ry, 0])
 
-  
-
   const endX = useTransform(x, (v) => centerX + v)
   const endY = useTransform(y, (v) => centerY + v)
 
-  const controlX = useTransform([endX, endY], ([ex, ey]) => {
+  const control1X = useTransform([endX, endY], ([ex, ey]) => {
     const dx = ex - centerX, dy = ey - centerY
     const len = Math.hypot(dx, dy) || 1
-    return centerX + dx / 2 + (-dy / len) * (len * 0.18)
+    const nx = -dy / len
+    return centerX + dx * t1 + nx * len * ampA * signA
   })
-  const controlY = useTransform([endX, endY], ([ex, ey]) => {
+  const control1Y = useTransform([endX, endY], ([ex, ey]) => {
     const dx = ex - centerX, dy = ey - centerY
     const len = Math.hypot(dx, dy) || 1
-    return centerY + dy / 2 + (dx / len) * (len * 0.18)
+    const ny = dx / len
+    return centerY + dy * t1 + ny * len * ampA * signA
+  })
+  const control2X = useTransform([endX, endY], ([ex, ey]) => {
+    const dx = ex - centerX, dy = ey - centerY
+    const len = Math.hypot(dx, dy) || 1
+    const nx = -dy / len
+    return centerX + dx * t2 + nx * len * ampB * signB
+  })
+  const control2Y = useTransform([endX, endY], ([ex, ey]) => {
+    const dx = ex - centerX, dy = ey - centerY
+    const len = Math.hypot(dx, dy) || 1
+    const ny = dx / len
+    return centerY + dy * t2 + ny * len * ampB * signB
   })
 
   const opacity = useTransform(scrollYProgress, [0.32, CONVERGE_END], [0.3, 0])
-  const d = useMotionTemplate`M ${centerX} ${centerY} Q ${controlX} ${controlY} ${endX} ${endY}`
+  const d = useMotionTemplate`M ${centerX} ${centerY} C ${control1X} ${control1Y}, ${control2X} ${control2Y}, ${endX} ${endY}`
 
   return (
     <motion.path

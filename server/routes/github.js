@@ -1,6 +1,7 @@
 import express from "express"
 import { supabaseAdmin } from "../lib/supabaseAdmin.js"
 import { requireAuth } from "../lib/requireAuth.js"
+import { autoIndexRecentRepos } from "../lib/autoIndexRecentRepos.js"
 
 const router = express.Router()
 
@@ -52,11 +53,27 @@ router.get("/callback", async (req, res) => {
 
     if (error) throw error
 
-    res.redirect(`${process.env.CLIENT_URL}/app?connected=github`)
+    autoIndexRecentRepos(userId, data.access_token).catch((err) =>
+      console.error("Auto-index failed:", err)
+    )
+
+    res.redirect(`${process.env.CLIENT_URL}/settings?connected=github`)
   } catch (err) {
     console.error("GitHub OAuth failed:", err.message)
-   res.redirect(`${process.env.CLIENT_URL}/app?connected=github`)
+    res.redirect(`${process.env.CLIENT_URL}/get-started?error=github_connect_failed`)
   }
+})
+
+// Status check so the frontend knows whether to show "Connect" or the connected UI
+router.get("/status", requireAuth, async (req, res) => {
+  const { data } = await supabaseAdmin
+    .from("connections")
+    .select("connected_at")
+    .eq("user_id", req.user.id)
+    .eq("provider", "github")
+    .maybeSingle()
+
+  res.json({ connected: !!data, connectedAt: data?.connected_at || null })
 })
 
 // Step 3: list the user's repos so they can pick one to ingest
@@ -70,7 +87,15 @@ router.get("/repos", requireAuth, async (req, res) => {
 
   if (!conn) return res.status(404).json({ error: "GitHub not connected" })
 
-    router.delete("/disconnect", requireAuth, async (req, res) => {
+  const ghRes = await fetch("https://api.github.com/user/repos?per_page=100&sort=updated", {
+    headers: { Authorization: `Bearer ${conn.access_token}` },
+  })
+
+  const repos = await ghRes.json()
+  res.json(repos.map((r) => ({ id: r.id, full_name: r.full_name, private: r.private })))
+})
+
+router.delete("/disconnect", requireAuth, async (req, res) => {
   try {
     const { error } = await supabaseAdmin
       .from("connections")
@@ -84,14 +109,6 @@ router.get("/repos", requireAuth, async (req, res) => {
     console.error("Disconnect failed:", err)
     res.status(500).json({ error: err.message })
   }
-})
-
-  const ghRes = await fetch("https://api.github.com/user/repos?per_page=100&sort=updated", {
-    headers: { Authorization: `Bearer ${conn.access_token}` },
-  })
-
-  const repos = await ghRes.json()
-  res.json(repos.map((r) => ({ id: r.id, full_name: r.full_name, private: r.private })))
 })
 
 export default router

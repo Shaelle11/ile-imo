@@ -13,11 +13,14 @@ export async function loadGithubRepo(accessToken, owner, repo, branch = "main") 
     recursive: "true",
   })
 
+  const EXCLUDED_FILES = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml"])
+
   const textFiles = tree.tree.filter(
     (item) =>
       item.type === "blob" &&
       item.size < 200000 &&
-      /\.(md|txt|js|jsx|ts|tsx|py|json)$/.test(item.path)
+      /\.(md|txt|js|jsx|ts|tsx|py|json)$/.test(item.path) &&
+      !EXCLUDED_FILES.has(item.path.split("/").pop())
   )
 
   const documents = []
