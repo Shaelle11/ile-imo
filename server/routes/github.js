@@ -1,0 +1,97 @@
+import express from "express"
+import { supabaseAdmin } from "../lib/supabaseAdmin.js"
+import { requireAuth } from "../lib/requireAuth.js"
+
+const router = express.Router()
+
+// Step 1: hand the user off to GitHub, carrying their Supabase user id in `state`
+router.get("/connect", requireAuth, (req, res) => {
+  const params = new URLSearchParams({
+    client_id: process.env.GITHUB_CLIENT_ID,
+    redirect_uri: process.env.GITHUB_CALLBACK_URL,
+    scope: "repo read:user",
+    state: req.user.id,
+  })
+  res.json({ url: `https://github.com/login/oauth/authorize?${params}` })
+})
+
+// Step 2: GitHub sends the user back here with a temporary code
+router.get("/callback", async (req, res) => {
+  const { code, state: userId } = req.query
+
+  if (!code || !userId) {
+    return res.redirect(`${process.env.CLIENT_URL}/get-started?error=missing_code`)
+  }
+
+  try {
+    const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        client_id: process.env.GITHUB_CLIENT_ID,
+        client_secret: process.env.GITHUB_CLIENT_SECRET,
+        code,
+        redirect_uri: process.env.GITHUB_CALLBACK_URL,
+      }),
+    })
+
+    const data = await tokenRes.json()
+    if (data.error || !data.access_token) {
+      throw new Error(data.error_description || "No access token returned")
+    }
+
+    const { error } = await supabaseAdmin.from("connections").upsert(
+      {
+        user_id: userId,
+        provider: "github",
+        access_token: data.access_token,
+        connected_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,provider" }
+    )
+
+    if (error) throw error
+
+    res.redirect(`${process.env.CLIENT_URL}/app?connected=github`)
+  } catch (err) {
+    console.error("GitHub OAuth failed:", err.message)
+   res.redirect(`${process.env.CLIENT_URL}/app?connected=github`)
+  }
+})
+
+// Step 3: list the user's repos so they can pick one to ingest
+router.get("/repos", requireAuth, async (req, res) => {
+  const { data: conn } = await supabaseAdmin
+    .from("connections")
+    .select("access_token")
+    .eq("user_id", req.user.id)
+    .eq("provider", "github")
+    .single()
+
+  if (!conn) return res.status(404).json({ error: "GitHub not connected" })
+
+    router.delete("/disconnect", requireAuth, async (req, res) => {
+  try {
+    const { error } = await supabaseAdmin
+      .from("connections")
+      .delete()
+      .eq("user_id", req.user.id)
+      .eq("provider", "github")
+
+    if (error) throw error
+    res.json({ ok: true })
+  } catch (err) {
+    console.error("Disconnect failed:", err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+  const ghRes = await fetch("https://api.github.com/user/repos?per_page=100&sort=updated", {
+    headers: { Authorization: `Bearer ${conn.access_token}` },
+  })
+
+  const repos = await ghRes.json()
+  res.json(repos.map((r) => ({ id: r.id, full_name: r.full_name, private: r.private })))
+})
+
+export default router
