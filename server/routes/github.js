@@ -2,6 +2,7 @@ import express from "express"
 import { supabaseAdmin } from "../lib/supabaseAdmin.js"
 import { requireAuth } from "../lib/requireAuth.js"
 import { autoIndexRecentRepos } from "../lib/autoIndexRecentRepos.js"
+import { waitUntil } from "@vercel/functions"
 
 const router = express.Router()
 
@@ -53,8 +54,10 @@ router.get("/callback", async (req, res) => {
 
     if (error) throw error
 
-    autoIndexRecentRepos(userId, data.access_token).catch((err) =>
-      console.error("Auto-index failed:", err)
+    waitUntil(
+      autoIndexRecentRepos(userId, data.access_token).catch((err) =>
+        console.error("Auto-index failed:", err)
+      )
     )
 
     res.redirect(`${process.env.CLIENT_URL}/settings?connected=github`)

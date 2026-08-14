@@ -2,6 +2,14 @@ import { useRef, useState, useEffect, useMemo } from "react"
 import { motion, useScroll, useTransform, useMotionTemplate, useMotionValueEvent } from "framer-motion"
 import SpineStrip from "./SpineStrip"
 
+function SendIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12h14M12 5l7 7-7 7" />
+    </svg>
+  )
+}
+
 const sources = [
   { name: "GitHub", angle: -80, dist: 200, spineCount: 13, items: ["repo/", ".md", ".js", ".py"] },
   { name: "Drive", angle: -10, dist: 250, spineCount: 11, items: ["docs", "videos", "transcripts"] },
@@ -320,7 +328,7 @@ export default function SourcesConvergeToChat() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.15, duration: 0.25 }}
-              className="flex items-center gap-3 w-full px-5"
+              className="flex items-center gap-3 w-full pl-5 pr-2"
             >
               <input
                 value={value}
@@ -330,9 +338,10 @@ export default function SourcesConvergeToChat() {
               />
               <button
                 type="submit"
-                className="text-sm text-ink font-medium shrink-0 cursor-pointer bg-transparent border-none"
+                aria-label="Send question"
+                className="w-9 h-9 rounded-full bg-ink text-page flex items-center justify-center shrink-0 cursor-pointer border-none hover:bg-sage transition-colors"
               >
-                Ask
+                <SendIcon />
               </button>
             </motion.div>
           )}
