@@ -5,6 +5,7 @@ import { autoIndexRecentRepos } from "../lib/autoIndexRecentRepos.js"
 import { waitUntil } from "@vercel/functions"
 
 const router = express.Router()
+const CLIENT_URL = CLIENT_URL?.replace(/\/+$/, "")
 
 // Step 1: hand the user off to GitHub, carrying their Supabase user id in `state`
 router.get("/connect", requireAuth, (req, res) => {
@@ -22,7 +23,7 @@ router.get("/callback", async (req, res) => {
   const { code, state: userId } = req.query
 
   if (!code || !userId) {
-    return res.redirect(`${process.env.CLIENT_URL}/get-started?error=missing_code`)
+    return res.redirect(`${CLIENT_URL}/get-started?error=missing_code`)
   }
 
   try {
@@ -60,10 +61,10 @@ router.get("/callback", async (req, res) => {
       )
     )
 
-    res.redirect(`${process.env.CLIENT_URL}/settings?connected=github`)
+    res.redirect(`${CLIENT_URL}/settings?connected=github`)
   } catch (err) {
     console.error("GitHub OAuth failed:", err.message)
-    res.redirect(`${process.env.CLIENT_URL}/get-started?error=github_connect_failed`)
+    res.redirect(`${CLIENT_URL}/get-started?error=github_connect_failed`)
   }
 })
 

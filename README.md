@@ -67,7 +67,7 @@ GEMINI_API_KEY=
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 GITHUB_CALLBACK_URL=https://ile-imo-9xf8.vercel.app/api/github/callback
-CLIENT_URL=https://ile-imo.vercel.app/
+CLIENT_URL=https://ile-imo.vercel.app
 PORT=3000
 ```
 

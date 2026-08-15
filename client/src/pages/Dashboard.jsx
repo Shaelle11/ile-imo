@@ -4,6 +4,8 @@ import { supabase } from "../lib/supabaseClient"
 import { useSession } from "../hooks/useSession"
 import ChatPanel from "../components/ChatPanel"
 
+const API = import.meta.env.VITE_API_URL || "http://localhost:3000"
+
 function SettingsIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -16,6 +18,7 @@ function SettingsIcon() {
 export default function Dashboard() {
   const { session } = useSession()
   const [sourceCount, setSourceCount] = useState(null)
+  const [githubConnected, setGithubConnected] = useState(null)
 
   useEffect(() => {
     if (!session) return
@@ -23,6 +26,13 @@ export default function Dashboard() {
       .from("sources")
       .select("id", { count: "exact", head: true })
       .then(({ count }) => setSourceCount(count ?? 0))
+
+    fetch(`${API}/api/github/status`, {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+      .then((res) => res.json())
+      .then((body) => setGithubConnected(body.connected))
+      .catch(() => setGithubConnected(false))
   }, [session])
 
   return (
@@ -50,7 +60,7 @@ export default function Dashboard() {
 
       <main className="flex-1 overflow-hidden px-6 py-6">
         <div className="max-w-2xl mx-auto h-full">
-          <ChatPanel hasSources={sourceCount > 0} />
+          <ChatPanel hasSources={sourceCount > 0} githubConnected={githubConnected} />
         </div>
       </main>
     </div>

@@ -8,7 +8,7 @@ import ingestRoutes from "./routes/ingest.js"
 dotenv.config()
 
 const app = express()
-app.use(cors({ origin: process.env.CLIENT_URL || true }))
+app.use(cors({ origin: process.env.CLIENT_URL?.replace(/\/+$/, "") || true }))
 app.use(express.json())
 app.use("/api/github", githubRoutes)
 app.use("/api/chat", chatRoutes)

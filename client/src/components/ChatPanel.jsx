@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react"
 import { motion } from "framer-motion"
+import { Link } from "react-router-dom"
 import { supabase } from "../lib/supabaseClient"
 import CitationChip from "./CitationChip"
 
@@ -13,7 +14,7 @@ function SendIcon() {
   )
 }
 
-export default function ChatPanel({ hasSources }) {
+export default function ChatPanel({ hasSources, githubConnected }) {
   const [question, setQuestion] = useState("")
   const [thread, setThread] = useState([])
   const [busy, setBusy] = useState(false)
@@ -58,12 +59,23 @@ export default function ChatPanel({ hasSources }) {
         {thread.length === 0 && (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
             <p className="font-serif text-2xl text-ink mb-2">
-              {hasSources ? "What do you want to know?" : "Nothing indexed yet"}
+              {githubConnected === false
+                ? "Connect a source to get started"
+                : hasSources
+                ? "What do you want to know?"
+                : "Nothing indexed yet"}
             </p>
             <p className="text-sm text-ink/50 max-w-xs">
-              {hasSources
-                ? "Ask about anything in your indexed material. Answers link back to the exact source."
-                : "Index a repository in settings, then come back and ask it anything."}
+              {githubConnected === false ? (
+                <>
+                  Head to <Link to="/settings" className="text-sage underline">Settings</Link> and connect GitHub —
+                  that's the first step.
+                </>
+              ) : hasSources ? (
+                "Ask about anything in your indexed material. Answers link back to the exact source."
+              ) : (
+                "Index a repository in settings, then come back and ask it anything."
+              )}
             </p>
           </div>
         )}
