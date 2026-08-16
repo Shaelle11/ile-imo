@@ -5,7 +5,7 @@ import { autoIndexRecentRepos } from "../lib/autoIndexRecentRepos.js"
 import { waitUntil } from "@vercel/functions"
 
 const router = express.Router()
-const CLIENT_URL = CLIENT_URL?.replace(/\/+$/, "")
+const CLIENT_URL = process.env.CLIENT_URL?.replace(/\/+$/, "")
 
 // Step 1: hand the user off to GitHub, carrying their Supabase user id in `state`
 router.get("/connect", requireAuth, (req, res) => {
