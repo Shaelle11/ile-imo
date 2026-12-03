@@ -4,6 +4,7 @@ import dotenv from "dotenv"
 import githubRoutes from "./routes/github.js"
 import chatRoutes from "./routes/chat.js"
 import ingestRoutes from "./routes/ingest.js"
+import sourceRoutes from "./routes/sources.js"
 
 dotenv.config()
 
@@ -13,6 +14,7 @@ app.use(express.json())
 app.use("/api/github", githubRoutes)
 app.use("/api/chat", chatRoutes)
 app.use("/api/ingest", ingestRoutes)
+app.use("/api/sources", sourceRoutes)
 
 app.get("/ping", (req, res) => {
   res.json({ message: "We are live!" })

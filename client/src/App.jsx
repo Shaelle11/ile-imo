@@ -13,7 +13,6 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<AuthPage />} />
         <Route path="/get-started" element={<Showcase />} />
-        import Dashboard from "./pages/Dashboard"
 
         <Route
           path="/app"

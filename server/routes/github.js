@@ -3,6 +3,7 @@ import { supabaseAdmin } from "../lib/supabaseAdmin.js"
 import { requireAuth } from "../lib/requireAuth.js"
 import { autoIndexRecentRepos } from "../lib/autoIndexRecentRepos.js"
 import { waitUntil } from "@vercel/functions"
+import { createState, verifyState } from "../lib/oauthState.js"
 
 const router = express.Router()
 const CLIENT_URL = process.env.CLIENT_URL?.replace(/\/+$/, "")
@@ -13,17 +14,22 @@ router.get("/connect", requireAuth, (req, res) => {
     client_id: process.env.GITHUB_CLIENT_ID,
     redirect_uri: process.env.GITHUB_CALLBACK_URL,
     scope: "repo read:user",
-    state: req.user.id,
+    state: createState(req.user.id, "github"),
   })
   res.json({ url: `https://github.com/login/oauth/authorize?${params}` })
 })
 
 // Step 2: GitHub sends the user back here with a temporary code
 router.get("/callback", async (req, res) => {
-  const { code, state: userId } = req.query
+  const { code, state } = req.query
 
-  if (!code || !userId) {
+  if (!code || !state) {
     return res.redirect(`${CLIENT_URL}/get-started?error=missing_code`)
+  }
+
+  const userId = verifyState(state, "github")
+  if (!userId) {
+    return res.redirect(`${CLIENT_URL}/get-started?error=invalid_state`)
   }
 
   try {
@@ -87,7 +93,7 @@ router.get("/repos", requireAuth, async (req, res) => {
     .select("access_token")
     .eq("user_id", req.user.id)
     .eq("provider", "github")
-    .single()
+    .maybeSingle()
 
   if (!conn) return res.status(404).json({ error: "GitHub not connected" })
 
@@ -96,6 +102,10 @@ router.get("/repos", requireAuth, async (req, res) => {
   })
 
   const repos = await ghRes.json()
+  if (!Array.isArray(repos)) {
+    // Usually a revoked GitHub token. Not 401: that would read as the app session expiring.
+    return res.status(502).json({ error: `GitHub: ${repos?.message || "could not list repositories"}` })
+  }
   res.json(repos.map((r) => ({ id: r.id, full_name: r.full_name, private: r.private })))
 })
 

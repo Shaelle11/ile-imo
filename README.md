@@ -38,13 +38,13 @@ Ilé-ìmọ̀ indexes what you connect, searches it by meaning rather than keywo
 | `chunks` | One row per piece of text, with its embedding and `locator` |
 | `connections` | One row per linked service, holding that user's access token |
 
-`locator` is a `jsonb` column holding whatever each provider needs to point at an exact spot. For GitHub that's `{file_path, branch, start_line, end_line}`. For Zoom it would be a timestamp; for Slack, a message ID.
+`locator` is a `jsonb` column in a provider-neutral shape: `{ provider, target, selector }`. The `target` says which item (a file, video, doc or row) and the `selector` says which spot inside it — `LineRange`, `TimeRange`, `Page`, `TextQuote`, `Comment`, `Message`, `Record` or `CellRange` (see `server/lib/locator.js`). Each connector turns a locator back into a link that opens at that spot: a GitHub line range today; a `#t=` timestamp for a recording, `#page=` for a PDF or a text fragment for a doc as those connectors land.
 
 This has to be captured at ingestion. Once a document is flattened into plain text, the positional information is gone.
 
 ## Security
 
-Every row carries a `user_id`, and Row Level Security policies mean Postgres itself refuses to return one user's data to another — regardless of what the application code does. Access tokens are stored per user and never reach the browser. The service role key lives only on the server.
+Every row carries a `user_id`, and Row Level Security policies let users read only their own sources and chunks. Retrieval runs as the signed-in user (with `SUPABASE_ANON_KEY` set on the server), so Postgres itself enforces that isolation. Third-party access tokens sit in `connections`, which has no policies, so only the server's service role can read them; they never reach the browser. OAuth `state` is a signed, ten-minute token, so a callback can't be pointed at another user's account.
 
 ## Running locally
 
@@ -68,6 +68,8 @@ GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 GITHUB_CALLBACK_URL=https://ile-imo-9xf8.vercel.app/api/github/callback
 CLIENT_URL=https://ile-imo.vercel.app
+SUPABASE_ANON_KEY=
+OAUTH_STATE_SECRET=
 PORT=3000
 ```
 
@@ -100,14 +102,24 @@ client/
     lib/           Supabase client
 server/
   routes/          github, ingest, chat
-  lib/             retrieve, embed, chunker, buildLink, loaders
+  lib/
+    connectors/    one per system: fetch content, link back into it (github)
+    extractors/    one per content type: split into positioned segments (text/code)
+    locator.js     the provider-neutral position format
+    ingest.js      connector → extractor → embed → store, for any source
+    buildLink.js   locator → deep link + citation chip
+  test/            node --test
+db/
+  schema.sql       tables, RLS policies, match_chunks
 ```
 
 ## Status
 
 **Working:** GitHub OAuth, repository indexing, semantic search across all indexed sources, cited answers with deep links, per-user data isolation.
 
-**Not yet:** Google Drive, Slack and Zoom connectors. Ingestion currently runs synchronously inside the request, which is fine locally but needs to become a background job before deployment. No conversation history — each question is independent.
+**Adding a source:** write a connector in `server/lib/connectors/` (`describeSource`, `fetchDocuments`, `buildLink`, `label`) and register it in `connectors/index.js`. If it brings a new kind of content (transcripts, PDFs), add an extractor in `server/lib/extractors/` that returns segments with selectors.
+
+**Not yet:** Google Drive, Slack and Zoom connectors; transcript and PDF extractors. Ingestion currently runs synchronously inside the request, which is fine locally but needs to become a background job before deployment. No conversation history — each question is independent.
 
 ## Documentation
 https://medium.com/@Youtenstudio/the-challenge-c7ab96e5d1da?sharedUserId=Youtenstudio

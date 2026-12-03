@@ -1,12 +1,12 @@
-import { Navigate } from "react-router-dom"
+import { Navigate, useLocation } from "react-router-dom"
+import { useSession } from "../hooks/useSession"
 
-// Minimal ProtectedRoute placeholder. Replace auth check as needed.
 export default function ProtectedRoute({ children }) {
-  const isAuthenticated = true // TODO: wire real auth
+  const { session, loading } = useSession()
+  const location = useLocation()
 
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />
-  }
+  if (loading) return <div className="h-screen bg-paper" aria-busy="true" />
+  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />
 
   return children
 }
