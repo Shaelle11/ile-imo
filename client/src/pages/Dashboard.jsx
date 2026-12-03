@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { supabase } from "../lib/supabaseClient"
+import { apiFetch } from "../lib/api"
 import { useSession } from "../hooks/useSession"
 import ChatPanel from "../components/ChatPanel"
-
-const API = import.meta.env.VITE_API_URL || "http://localhost:3000"
 
 function SettingsIcon() {
   return (
@@ -15,43 +14,48 @@ function SettingsIcon() {
   )
 }
 
+function suggestionsFor(sources) {
+  const latest = sources[0]?.title
+  return [
+    latest && `Give me an overview of ${latest}`,
+    "How is authentication handled?",
+    "Where are the main entry points?",
+  ].filter(Boolean)
+}
+
 export default function Dashboard() {
   const { session } = useSession()
-  const [sourceCount, setSourceCount] = useState(null)
+  const [sources, setSources] = useState(null)
   const [githubConnected, setGithubConnected] = useState(null)
 
   useEffect(() => {
     if (!session) return
     supabase
       .from("sources")
-      .select("id", { count: "exact", head: true })
-      .then(({ count }) => setSourceCount(count ?? 0))
+      .select("id, title")
+      .order("created_at", { ascending: false })
+      .then(({ data }) => setSources(data || []))
 
-    fetch(`${API}/api/github/status`, {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    })
-      .then((res) => res.json())
+    apiFetch("/api/github/status")
       .then((body) => setGithubConnected(body.connected))
       .catch(() => setGithubConnected(false))
   }, [session])
 
+  const userId = session?.user?.id
+
   return (
     <div className="h-screen bg-paper flex flex-col">
       <header className="shrink-0 border-b border-ink/10 px-6 py-4">
-        <div className="max-w-2xl mx-auto flex items-center justify-between">
-          <span className="font-serif text-lg text-ink">Ilé-ìmọ</span>
+        <div className="max-w-3xl mx-auto flex items-center justify-between">
+          <span className="font-serif text-lg text-ink">Ilé-ìmọ̀</span>
 
           <div className="flex items-center gap-4">
-            {sourceCount !== null && (
-              <span className="text-xs text-ink/40">
-                {sourceCount} {sourceCount === 1 ? "source" : "sources"}
-              </span>
+            {sources && (
+              <Link to="/settings" className="text-xs text-ink/40 hover:text-sage no-underline transition-colors">
+                {sources.length} {sources.length === 1 ? "source" : "sources"} indexed
+              </Link>
             )}
-            <Link
-              to="/settings"
-              aria-label="Settings"
-              className="text-ink/50 hover:text-sage transition-colors"
-            >
+            <Link to="/settings" aria-label="Settings" className="text-ink/50 hover:text-sage transition-colors">
               <SettingsIcon />
             </Link>
           </div>
@@ -59,8 +63,16 @@ export default function Dashboard() {
       </header>
 
       <main className="flex-1 overflow-hidden px-6 py-6">
-        <div className="max-w-2xl mx-auto h-full">
-          <ChatPanel hasSources={sourceCount > 0} githubConnected={githubConnected} />
+        <div className="max-w-3xl mx-auto h-full">
+          {userId && (
+            <ChatPanel
+              key={userId}
+              userId={userId}
+              hasSources={(sources?.length ?? 0) > 0}
+              githubConnected={githubConnected}
+              suggestions={suggestionsFor(sources || [])}
+            />
+          )}
         </div>
       </main>
     </div>
